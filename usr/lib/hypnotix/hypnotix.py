@@ -341,9 +341,10 @@ class MainWindow:
         self.ytdlp_local_switch.set_valign(Gtk.Align.CENTER)
         self.ytdlp_local_switch.set_halign(Gtk.Align.START)
         if os.path.exists("/usr/bin/yt-dlp"):
-            self.ytdlp_system_version_label.set_text(subprocess.getoutput("/usr/bin/yt-dlp --version"))
-        if os.path.exists(os.path.expanduser("~/.cache/hypnotix/yt-dlp/yt-dlp")):
-            self.ytdlp_local_version_label.set_text(subprocess.getoutput("~/.cache/hypnotix/yt-dlp/yt-dlp --version"))
+            self.ytdlp_system_version_label.set_text(self.get_binary_version("/usr/bin/yt-dlp"))
+        local_ytdlp = os.path.expanduser("~/.cache/hypnotix/yt-dlp/yt-dlp")
+        if os.path.exists(local_ytdlp):
+            self.ytdlp_local_version_label.set_text(self.get_binary_version(local_ytdlp))
         self.ytdlp_update_button.connect("clicked", self.update_ytdlp)
 
         # Dark mode manager
@@ -656,16 +657,46 @@ class MainWindow:
         if widget.get_active():
             self.update_ytdlp()
 
+    def download_ytdlp(self, path, binary):
+        try:
+            headers = {"User-Agent": self.settings.get_string("user-agent")}
+            response = requests.get(
+                "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp",
+                headers=headers, timeout=30
+            )
+            response.raise_for_status()
+            with open(binary, "wb") as f:
+                f.write(response.content)
+            os.chmod(binary, 0o755)
+        except Exception as e:
+            print(e)
+
+    @staticmethod
+    def get_binary_version(binary_path):
+        try:
+            result = subprocess.run([binary_path, "--version"], capture_output=True, text=True, check=True)
+            return result.stdout.strip()
+        except Exception as e:
+            print(e)
+            return ""
+
     @async_function
     def update_ytdlp(self, widget=None):
+        # Use absolute paths and pass cwd= explicitly instead of os.chdir(),
+        # which would change the working directory of the whole process and
+        # race with any other code using relative paths on another thread.
         path = os.path.expanduser("~/.cache/hypnotix/yt-dlp")
-        os.chdir(path)
-        if os.path.exists("yt-dlp"):
-            subprocess.getoutput("./yt-dlp --update")
+        os.makedirs(path, exist_ok=True)
+        binary = os.path.join(path, "yt-dlp")
+        if os.path.exists(binary):
+            try:
+                subprocess.run([binary, "--update"], cwd=path, check=True)
+            except Exception as e:
+                print(e)
         else:
-            subprocess.getoutput("wget https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp")
-            subprocess.getoutput("chmod a+rx ./yt-dlp")
-        new_version = subprocess.getoutput("~/.cache/hypnotix/yt-dlp/yt-dlp --version")
+            self.download_ytdlp(path, binary)
+
+        new_version = self.get_binary_version(binary)
         GLib.idle_add(self.ytdlp_local_version_label.set_text, new_version)
 
     @async_function
