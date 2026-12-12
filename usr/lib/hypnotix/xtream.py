@@ -271,26 +271,8 @@ class XTream:
     vod_type = "VOD"
     series_type = "Series"
 
-    auth_data = {}
-    authorization = {}
-
-    groups = []
-    channels = []
-    series = []
-    movies = []
-
-    state = {"authenticated": False, "loaded": False}
-
     hide_adult_content = False
 
-    catch_all_group = Group(
-        {
-            "category_id": "9999",
-            "category_name":"xEverythingElse",
-            "parent_id":0
-        },
-        ""
-    )
     # If the cached JSON file is older than threshold_time_sec then load a new
     # JSON dictionary from the provider
     threshold_time_sec = 60 * 60 * 8
@@ -329,6 +311,25 @@ class XTream:
         self.cache_path = cache_path
         self.hide_adult_content = hide_adult_content
         self.user_agent = user_agent
+
+        # These must be per-instance, not class attributes: otherwise every
+        # XTream instance (i.e. every provider) would share and keep
+        # appending to the same lists/dicts.
+        self.auth_data = {}
+        self.authorization = {}
+        self.groups = []
+        self.channels = []
+        self.series = []
+        self.movies = []
+        self.state = {"authenticated": False, "loaded": False}
+        self.catch_all_group = Group(
+            {
+                "category_id": "9999",
+                "category_name": "xEverythingElse",
+                "parent_id": 0,
+            },
+            "",
+        )
 
         # if the cache_path is specified, test that it is a directory
         if self.cache_path != "":
@@ -575,8 +576,9 @@ class XTream:
                         ))
                         ## Add GROUPS to dictionaries
 
-                        # Add the catch-all-errors group
-                        self.groups.append(self.catch_all_group)
+                        # Add the catch-all-errors group, once
+                        if self.catch_all_group not in self.groups:
+                            self.groups.append(self.catch_all_group)
 
                         for cat_obj in all_cat:
                             # Create Group (Category)
@@ -584,11 +586,12 @@ class XTream:
                             #  Add to xtream class
                             self.groups.append(new_group)
 
-                        # Add the catch-all-errors group
-                        self.groups.append(Group({"category_id": "9999", "category_name": "xEverythingElse", "parent_id": 0}, loading_stream_type))
-
                         # Sort Categories
                         self.groups.sort(key=lambda x: x.name)
+
+                        # Index groups by id for O(1) lookup while matching streams below,
+                        # instead of a linear scan of self.groups per stream.
+                        groups_by_id = {group.group_id: group for group in self.groups}
                     else:
                         print(" - Could not load {} Groups".format(loading_stream_type))
                         break
@@ -646,12 +649,8 @@ class XTream:
                                 if not stream_channel["category_id"]: 
                                     stream_channel["category_id"] = "9999"
 
-                                # Find the first occurence of the group that the
-                                # Channel or Stream is pointing to
-                                the_group = next(
-                                    (x for x in self.groups if x.group_id == int(stream_channel["category_id"])),
-                                    None
-                                )
+                                # Find the group that the Channel or Stream is pointing to
+                                the_group = groups_by_id.get(int(stream_channel["category_id"]))
 
                                 # Set group title
                                 if the_group is not None:
