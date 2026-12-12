@@ -359,10 +359,14 @@ class XTream:
 
         search_result = []
 
-        if ignore_case:
-            regex = re.compile(keyword, re.IGNORECASE)
-        else:
-            regex = re.compile(keyword)
+        try:
+            if ignore_case:
+                regex = re.compile(keyword, re.IGNORECASE)
+            else:
+                regex = re.compile(keyword)
+        except re.error as e:
+            print("Invalid search keyword `{}`: {}".format(keyword, e))
+            return "[]" if return_type == "JSON" else search_result
 
         print("Checking {} movies".format(len(self.movies)))
         for stream in self.movies:
