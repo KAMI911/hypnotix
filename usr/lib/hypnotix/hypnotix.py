@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 import gettext
+import hashlib
 import locale
 import os
 import shutil
@@ -658,6 +659,9 @@ class MainWindow:
             self.update_ytdlp()
 
     def download_ytdlp(self, path, binary):
+        """Download yt-dlp and verify it against the SHA-256 checksums
+        published with the release before making it executable, so a
+        corrupted or tampered download is never installed or run."""
         try:
             headers = {"User-Agent": self.settings.get_string("user-agent")}
             response = requests.get(
@@ -665,6 +669,25 @@ class MainWindow:
                 headers=headers, timeout=30
             )
             response.raise_for_status()
+
+            checksums = requests.get(
+                "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS",
+                headers=headers, timeout=30
+            )
+            checksums.raise_for_status()
+
+            expected_digest = None
+            for line in checksums.text.splitlines():
+                parts = line.split()
+                if len(parts) == 2 and parts[1].lstrip("*") == "yt-dlp":
+                    expected_digest = parts[0].strip().lower()
+                    break
+
+            actual_digest = hashlib.sha256(response.content).hexdigest()
+            if expected_digest is None or actual_digest != expected_digest:
+                print("yt-dlp checksum verification failed, not installing the downloaded binary")
+                return
+
             with open(binary, "wb") as f:
                 f.write(response.content)
             os.chmod(binary, 0o755)
