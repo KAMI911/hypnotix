@@ -315,6 +315,10 @@ class XTream:
         # These must be per-instance, not class attributes: otherwise every
         # XTream instance (i.e. every provider) would share and keep
         # appending to the same lists/dicts.
+        # Reuse one HTTP connection (keep-alive) for every API call to this
+        # provider instead of opening a new TCP/TLS connection each time.
+        self.session = requests.Session()
+
         self.auth_data = {}
         self.authorization = {}
         self.groups = []
@@ -447,7 +451,7 @@ class XTream:
             self.auth_data = {}
             try:
                 # Request authentication, wait 4 seconds maximum
-                r = requests.get(self.get_authenticate_URL(), timeout=(4), headers={'User-Agent': self.user_agent })
+                r = self.session.get(self.get_authenticate_URL(), timeout=(4), headers={'User-Agent': self.user_agent })
                 # If the answer is ok, process data and change state
                 if r.ok:
                     self.auth_data = r.json()
@@ -758,7 +762,7 @@ class XTream:
             [type]: JSON dictionary of the loaded data, or None
         """
         try:
-            r = requests.get(URL, timeout=timeout, headers={'User-Agent': self.user_agent })
+            r = self.session.get(URL, timeout=timeout, headers={'User-Agent': self.user_agent })
             if r.status_code == 200:
                 return r.json()
 
