@@ -212,13 +212,21 @@ class Manager:
     def check_playlist(self, provider):
         legit = False
         if os.path.exists(provider.path):
+            found_extm3u = False
+            found_extinf = False
             with open(provider.path, "r", encoding="utf-8", errors="ignore") as file:
-                content = file.read()
-                if "#EXTM3U" in content and "#EXTINF" in content:
-                    legit = True
-                    self.debug("Content looks legit: %s" % provider.name)
-                else:
-                    self.debug("Nope: %s" % provider.path)
+                for line in file:
+                    if not found_extm3u and "#EXTM3U" in line:
+                        found_extm3u = True
+                    if not found_extinf and "#EXTINF" in line:
+                        found_extinf = True
+                    if found_extm3u and found_extinf:
+                        break
+            if found_extm3u and found_extinf:
+                legit = True
+                self.debug("Content looks legit: %s" % provider.name)
+            else:
+                self.debug("Nope: %s" % provider.path)
         return legit
 
     def load_channels(self, provider):
