@@ -181,17 +181,11 @@ class Manager:
 
                         response.encoding = response.encoding or response.apparent_encoding or "utf-8"
                         with open(provider.path, "w", encoding=response.encoding) as file:
-                            # Grab data by block_bytes
-                            for data in response.iter_content(block_bytes, decode_unicode=True):
-                                downloaded_bytes += block_bytes
-                                print("{} bytes".format(downloaded_bytes))
-                                # if data is still bytes, decode it
-                                if isinstance(data, bytes):
-                                    data = data.decode('utf-8', errors='ignore')
-                                else:
-                                    data = str(data)
-                                # Write data to file
-                                file.write(data)
+                            # Grab data by block_bytes, as raw bytes so downloaded_bytes
+                            # reflects what was actually received, not the block size
+                            for chunk in response.iter_content(block_bytes):
+                                downloaded_bytes += len(chunk)
+                                file.write(chunk.decode(response.encoding, errors="ignore"))
                         if downloaded_bytes < total_content_size:
                             print("The file size is incorrect, deleting")
                             os.remove(provider.path)
